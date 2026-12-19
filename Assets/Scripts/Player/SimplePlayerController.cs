@@ -20,12 +20,21 @@ namespace Pit.Player
         [SerializeField] private float gravity = -19.62f;
         [SerializeField] private float groundedStickForce = -2f;
 
+        [Header("Climbing (Optional)")]
+        [SerializeField] private PlayerClimb playerClimb;
+        [SerializeField] private float climbStrafeSpeedMultiplier = 0.5f;
+
         private CharacterController _controller;
         private float _verticalVelocity;
 
         private void Awake()
         {
             _controller = GetComponent<CharacterController>();
+
+            if (playerClimb == null)
+            {
+                playerClimb = GetComponent<PlayerClimb>();
+            }
 
             if (moveAction == null || jumpAction == null)
             {
@@ -50,6 +59,15 @@ namespace Pit.Player
         private void Update()
         {
             Vector2 moveInput = ReadMoveInput();
+
+            if (playerClimb != null && playerClimb.UpdateClimb(IsJumpHeld(), Time.deltaTime, out Vector3 climbVelocity))
+            {
+                _verticalVelocity = 0f;
+                Vector3 strafeVelocity = transform.right * (moveInput.x * moveSpeed * climbStrafeSpeedMultiplier);
+                _controller.Move((climbVelocity + strafeVelocity) * Time.deltaTime);
+                return;
+            }
+
             Vector3 horizontalMove = (transform.right * moveInput.x + transform.forward * moveInput.y) * moveSpeed;
 
             if (_controller.isGrounded && _verticalVelocity < 0f)
@@ -86,6 +104,13 @@ namespace Pit.Player
             return jumpAction != null
                 && jumpAction.action != null
                 && jumpAction.action.WasPressedThisFrame();
+        }
+
+        private bool IsJumpHeld()
+        {
+            return jumpAction != null
+                && jumpAction.action != null
+                && jumpAction.action.IsPressed();
         }
     }
 }
