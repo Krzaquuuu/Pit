@@ -29,8 +29,16 @@ namespace Pit.Player
         [SerializeField] private float hideDelayWhenFull = 1.5f;
         [SerializeField] private float fadeSpeed = 4f;
 
+        [Header("Low Stamina Vignette / Overlay")]
+        [SerializeField] private Image vignetteOverlay;
+        [SerializeField, Range(0f, 1f)] private float vignetteStartThreshold = 0.3f;
+        [SerializeField, Range(0f, 1f)] private float vignetteMaxAlpha = 0.55f;
+        [SerializeField] private Color vignetteColor = Color.black;
+        [SerializeField] private float vignetteLerpSpeed = 6f;
+
         private float _fullTimer;
         private float _displayedFill = 1f;
+        private float _currentVignetteAlpha;
 
         private void Awake()
         {
@@ -67,6 +75,14 @@ namespace Pit.Player
 
                 _displayedFill = fillImage.fillAmount;
             }
+
+            if (vignetteOverlay != null)
+            {
+                vignetteOverlay.raycastTarget = false;
+                Color c = vignetteColor;
+                c.a = 0f;
+                vignetteOverlay.color = c;
+            }
         }
 
         private void Update()
@@ -82,6 +98,7 @@ namespace Pit.Player
 
             UpdateFillAndColor(targetNormalized, dt);
             UpdateVisibility(targetNormalized, dt);
+            UpdateVignette(targetNormalized, dt);
         }
 
         private void UpdateFillAndColor(float targetNormalized, float dt)
@@ -134,6 +151,27 @@ namespace Pit.Player
 
             float targetAlpha = _fullTimer >= hideDelayWhenFull ? 0f : 1f;
             canvasGroup.alpha = Mathf.MoveTowards(canvasGroup.alpha, targetAlpha, dt * fadeSpeed);
+        }
+
+        private void UpdateVignette(float targetNormalized, float dt)
+        {
+            if (vignetteOverlay == null)
+            {
+                return;
+            }
+
+            float targetAlpha = 0f;
+            if (targetNormalized < vignetteStartThreshold && vignetteStartThreshold > 0.001f)
+            {
+                float intensity = 1f - Mathf.Clamp01(targetNormalized / vignetteStartThreshold);
+                targetAlpha = intensity * vignetteMaxAlpha;
+            }
+
+            _currentVignetteAlpha = Mathf.Lerp(_currentVignetteAlpha, targetAlpha, dt * vignetteLerpSpeed);
+
+            Color color = vignetteColor;
+            color.a = _currentVignetteAlpha;
+            vignetteOverlay.color = color;
         }
     }
 }

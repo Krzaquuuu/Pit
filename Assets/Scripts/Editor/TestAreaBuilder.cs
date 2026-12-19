@@ -21,6 +21,7 @@ namespace Pit.EditorTools
         private const string PlayerName = "Player";
         private const string StaminaBgName = "StaminaBar_BG";
         private const string StaminaFillName = "StaminaBar_Fill";
+        private const string StaminaVignetteName = "StaminaVignette_Overlay";
         private const string ClimbableTag = "Climbable";
         private const string InputActionsPath = "Assets/InputSystem_Actions.inputactions";
 
@@ -144,12 +145,34 @@ namespace Pit.EditorTools
                 canvasGo.AddComponent<GraphicRaycaster>();
             }
 
-            // Usuń poprzedni pasek staminy pod tym Canvasem, jeśli istnieje
+            // Usuń poprzedni pasek staminy i overlay pod tym Canvasem, jeśli istnieją
             Transform existingBg = canvas.transform.Find(StaminaBgName);
             if (existingBg != null)
             {
                 Undo.DestroyObjectImmediate(existingBg.gameObject);
             }
+
+            Transform existingVignette = canvas.transform.Find(StaminaVignetteName);
+            if (existingVignette != null)
+            {
+                Undo.DestroyObjectImmediate(existingVignette.gameObject);
+            }
+
+            // 1b. Pełnoekranowy overlay przyciemnienia przy niskiej staminie (pod spodem paska)
+            GameObject vignetteGo = new GameObject(StaminaVignetteName, typeof(RectTransform), typeof(Image));
+            Undo.RegisterCreatedObjectUndo(vignetteGo, "Create StaminaVignette_Overlay");
+            vignetteGo.transform.SetParent(canvas.transform, false);
+            vignetteGo.transform.SetAsFirstSibling();
+
+            RectTransform vignetteRect = vignetteGo.GetComponent<RectTransform>();
+            vignetteRect.anchorMin = Vector2.zero;
+            vignetteRect.anchorMax = Vector2.one;
+            vignetteRect.offsetMin = Vector2.zero;
+            vignetteRect.offsetMax = Vector2.zero;
+
+            Image vignetteImage = vignetteGo.GetComponent<Image>();
+            vignetteImage.color = new Color(0f, 0f, 0f, 0f);
+            vignetteImage.raycastTarget = false;
 
             // 2. StaminaBar_BG (ciemnoszary, 260x18, wyśrodkowany u dołu ekranu) + CanvasGroup
             GameObject bgGo = new GameObject(StaminaBgName, typeof(RectTransform), typeof(Image), typeof(CanvasGroup));
@@ -204,6 +227,7 @@ namespace Pit.EditorTools
             serializedUI.FindProperty("playerController").objectReferenceValue = playerController;
             serializedUI.FindProperty("fillImage").objectReferenceValue = fillImage;
             serializedUI.FindProperty("canvasGroup").objectReferenceValue = canvasGroup;
+            serializedUI.FindProperty("vignetteOverlay").objectReferenceValue = vignetteImage;
             serializedUI.ApplyModifiedPropertiesWithoutUndo();
 
             if (playerController == null)

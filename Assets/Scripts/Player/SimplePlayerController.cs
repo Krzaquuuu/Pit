@@ -26,12 +26,12 @@ namespace Pit.Player
         private const float MaxPitch = 85f;
 
         [Header("Base Movement")]
-        [SerializeField] private float walkSpeed = 4.2f;
-        [SerializeField] private float sprintSpeed = 6.8f;
+        [SerializeField] private float walkSpeed = 6.5f;
+        [SerializeField] private float sprintSpeed = 10.5f;
 
         [Header("Jump & Falling")]
-        [SerializeField] private float jumpHeight = 1.4f;
-        [SerializeField] private float gravity = -19.62f;
+        [SerializeField] private float jumpHeight = 2.4f;
+        [SerializeField] private float gravity = -24f;
         [SerializeField] private float fallMultiplier = 2.2f;
         [SerializeField] private float groundedStickForce = -2f;
         [SerializeField] private float coyoteTime = 0.1f;
@@ -48,17 +48,24 @@ namespace Pit.Player
 
         [Header("Climbing (Tag: Climbable)")]
         [SerializeField] private string climbableTag = "Climbable";
-        [SerializeField] private float climbCheckDistance = 0.85f;
+        [SerializeField] private float climbCheckDistance = 1.25f;
         [SerializeField] private Vector3 wallRayOffset = new Vector3(0f, 0.2f, 0f);
         [SerializeField] private LayerMask climbLayers = ~0;
-        [SerializeField] private float climbDownSpeed = 6.5f;   // S - szybkie, płynne schodzenie
-        [SerializeField] private float climbUpSpeed = 2.0f;     // W - wolne korekty w górę
-        [SerializeField] private float climbStrafeSpeed = 3.2f; // A/D - ruch na boki po ścianie
-        [SerializeField] private float wallStickSpeed = 1.2f;
+        [SerializeField] private float climbDownSpeed = 10.0f;  // S - szybkie, płynne schodzenie
+        [SerializeField] private float climbUpSpeed = 3.2f;     // W - wolne korekty w górę
+        [SerializeField] private float climbStrafeSpeed = 4.8f; // A/D - ruch na boki po ścianie
+        [SerializeField] private float wallStickSpeed = 1.5f;
+
+        [Header("Final Ledge Boost")]
+        [SerializeField] private Vector3 ledgeCheckHeadOffset = new Vector3(0f, 0.95f, 0f);
+        [SerializeField] private float ledgeCheckExtraDistance = 0.35f;
+        [SerializeField] private float ledgeBoostDuration = 0.28f;
+        [SerializeField] private float ledgeBoostUpSpeed = 6.5f;
+        [SerializeField] private float ledgeBoostForwardSpeed = 5.5f;
 
         [Header("Stamina")]
-        [SerializeField] private float maxStamina = 150f;
-        [SerializeField] private float staminaRegenRate = 18f;
+        [SerializeField] private float maxStamina = 250f;
+        [SerializeField] private float staminaRegenRate = 28f;
         [SerializeField] private float regenerationDelay = 1.0f;
         [SerializeField] private float minStaminaToGrab = 5f;
         [SerializeField] private float sprintStaminaDrain = 15f;
@@ -68,8 +75,8 @@ namespace Pit.Player
 
         [Header("Wall Catch (Amortyzacja spadania)")]
         [SerializeField] private float wallCatchMinFallSpeed = 2.0f;
-        [SerializeField] private float wallCatchReferenceFallSpeed = 12.0f;
-        [SerializeField] private float wallCatchBaseCost = 25f;
+        [SerializeField] private float wallCatchReferenceFallSpeed = 20.0f;
+        [SerializeField] private float wallCatchBaseCost = 35f;
 
         private CharacterController _controller;
         private float _verticalVelocity;
@@ -81,6 +88,10 @@ namespace Pit.Player
         private bool _isClimbing;
         private bool _isSprinting;
         private Vector2 _climbInput;
+
+        private bool _isLedgeBoosting;
+        private float _ledgeBoostTimer;
+        private Vector3 _ledgeBoostDirection;
 
         private float _cameraBaseLocalY;
         private float _bobTimer;
@@ -164,7 +175,11 @@ namespace Pit.Player
 
             bool usedStaminaThisFrame = false;
 
-            if (HandleClimbing(wantsToGrabWall, hasWall, wallHit, moveInput, dt, ref usedStaminaThisFrame))
+            if (_isLedgeBoosting)
+            {
+                HandleLedgeBoost(dt);
+            }
+            else if (HandleClimbing(wantsToGrabWall, hasWall, wallHit, moveInput, dt, ref usedStaminaThisFrame))
             {
                 _coyoteTimer = 0f;
                 _jumpBufferTimer = 0f;
@@ -228,6 +243,14 @@ namespace Pit.Player
             }
 
             _climbInput = moveInput;
+
+            // Ostateczne podciągnięcie na krawędź (działa nawet przy > 0 staminy)
+            bool wantsLedgeBoost = moveInput.y > 0.1f || WasJumpPressed() || IsJumpHeld();
+            if (wantsLedgeBoost && _currentStamina > 0f && IsAtLedgeTop())
+            {
+                StartLedgeBoost(wallHit.normal);
+                return true;
+            }
 
             // Ruch na ścianie: S = szybkie schodzenie, W = powolna korekta w górę, A/D = boki
             float verticalClimbSpeed = 0f;
@@ -449,11 +472,63 @@ namespace Pit.Player
             return interactHeld || grabHeld;
         }
 
+        private bool IsAtLedgeTop()
+        {
+            Vector3 headOrigin = transform.position + ledgeCheckHeadOffset;
+            float checkDistance = climbCheckDistance + ledgeCheckExtraDistance;
+            return !Physics.Raycast(headOrigin, transform.forward, checkDistance, climbLayers, QueryTriggerInteraction.Ignore);
+        }
+
+        private void StartLedgeBoost(Vector3 wallNormal)
+        {
+            _isLedgeBoosting = true;
+            _ledgeBoostTimer = ledgeBoostDuration;
+            _ledgeBoostDirection = Vector3.ProjectOnPlane(-wallNormal, Vector3.up).normalized;
+            if (_ledgeBoostDirection.sqrMagnitude < 0.01f)
+            {
+                _ledgeBoostDirection = transform.forward;
+            }
+
+            _isClimbing = false;
+            _climbInput = Vector2.zero;
+            _verticalVelocity = 0f;
+            _regenDelayTimer = regenerationDelay;
+        }
+
+        private void HandleLedgeBoost(float dt)
+        {
+            _ledgeBoostTimer -= dt;
+            float progress = 1f - Mathf.Clamp01(_ledgeBoostTimer / Mathf.Max(0.01f, ledgeBoostDuration));
+
+            // Pierwsza faza: mocniej w górę, druga faza: do przodu na półkę
+            float upSpeed = progress < 0.5f ? ledgeBoostUpSpeed : ledgeBoostUpSpeed * 0.25f;
+            float forwardSpeed = progress < 0.5f ? ledgeBoostForwardSpeed * 0.45f : ledgeBoostForwardSpeed;
+
+            Vector3 boostVelocity = Vector3.up * upSpeed + _ledgeBoostDirection * forwardSpeed;
+            _controller.Move(boostVelocity * dt);
+
+            if (_ledgeBoostTimer <= 0f)
+            {
+                _isLedgeBoosting = false;
+            }
+        }
+
+        private bool IsJumpHeld()
+        {
+            return jumpAction != null
+                && jumpAction.action != null
+                && jumpAction.action.IsPressed();
+        }
+
         private void OnDrawGizmosSelected()
         {
             Gizmos.color = _isClimbing ? Color.green : Color.yellow;
             Vector3 origin = transform.position + wallRayOffset;
             Gizmos.DrawLine(origin, origin + transform.forward * climbCheckDistance);
+
+            Gizmos.color = Color.cyan;
+            Vector3 headOrigin = transform.position + ledgeCheckHeadOffset;
+            Gizmos.DrawLine(headOrigin, headOrigin + transform.forward * (climbCheckDistance + ledgeCheckExtraDistance));
         }
     }
 }
