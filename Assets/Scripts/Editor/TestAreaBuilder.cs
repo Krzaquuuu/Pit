@@ -9,7 +9,7 @@ using UnityEngine.InputSystem;
 namespace Pit.EditorTools
 {
     /// <summary>
-    /// Generator prostego obszaru testowego (greybox) w aktualnie otwartej scenie.
+    /// Generator obszaru testowego (greybox) pod schodzenie w dół szybu.
     /// Nie modyfikuje plików .unity ani .meta na dysku — operuje wyłącznie na otwartej scenie w edytorze.
     /// </summary>
     public static class TestAreaBuilder
@@ -29,7 +29,7 @@ namespace Pit.EditorTools
                 Undo.SetTransformParent(mainCamera.transform, null, "Detach Main Camera before rebuild");
             }
 
-            // Wyczyść poprzedni obszar testowy, jeśli istnieje
+            // Wyczyść poprzedni obszar testowy i gracza, jeśli istnieją
             GameObject existingRoot = GameObject.Find(RootName);
             if (existingRoot != null)
             {
@@ -42,37 +42,47 @@ namespace Pit.EditorTools
                 Undo.DestroyObjectImmediate(existingPlayer);
             }
 
-            // Kontener na geometrię greybox
             GameObject root = new GameObject(RootName);
             Undo.RegisterCreatedObjectUndo(root, "Create Test Area Root");
 
-            // 1. Podłoga 20x1x20 (górna powierzchnia na Y = 0)
-            CreateBox("Floor", root.transform, new Vector3(0f, -0.5f, 0f), new Vector3(20f, 1f, 20f));
+            // 1. Szeroka podłoga na dole szybu (30x1x30, górna powierzchnia na Y = 0)
+            CreateBox("Floor_Bottom", root.transform, new Vector3(0f, -0.5f, 0f), new Vector3(30f, 1f, 30f));
 
-            // 2. Proste platformy / schodki na różnych wysokościach do testowania skoków
-            CreateBox("Step_01", root.transform, new Vector3(-4f, 0.3f, 2f), new Vector3(2.5f, 0.6f, 2.5f));
-            CreateBox("Step_02", root.transform, new Vector3(-4f, 0.6f, 5f), new Vector3(2.5f, 1.2f, 2.5f));
-            CreateBox("Platform_01", root.transform, new Vector3(4f, 0.6f, 2f), new Vector3(3f, 1.2f, 3f));
-            CreateBox("Platform_02", root.transform, new Vector3(4f, 1.15f, 5.5f), new Vector3(3f, 0.5f, 3f));
-            CreateBox("Platform_03", root.transform, new Vector3(0f, 1.9f, 5.5f), new Vector3(3.5f, 0.5f, 2.5f));
+            // 2. Wysoka wieża / platforma startowa (górna powierzchnia na Y = 20)
+            CreateBox("StartPlatform", root.transform, new Vector3(0f, 19.5f, -4f), new Vector3(6f, 1f, 6f));
+            CreateBox("StartTower_Pillar", root.transform, new Vector3(0f, 9.5f, -6f), new Vector3(6f, 19f, 2f));
 
-            // 3. Wysoka pionowa ściana (do testowania wspinaczki)
-            GameObject climbWall = CreateBox("ClimbWall", root.transform, new Vector3(0f, 4f, 8.5f), new Vector3(5f, 8f, 0.6f));
-            if (InternalEditorUtility.tags.Contains(ClimbableTag))
+            // 3. Pionowy szyb z 3 wysokimi ścianami do wspinaczki / opuszczania się
+            bool hasClimbableTag = InternalEditorUtility.tags.Contains(ClimbableTag);
+            GameObject wallFront = CreateBox("ClimbWall_Front", root.transform, new Vector3(0f, 11f, 5.5f), new Vector3(9f, 22f, 0.8f));
+            GameObject wallLeft = CreateBox("ClimbWall_Left", root.transform, new Vector3(-4.9f, 11f, 1.5f), new Vector3(0.8f, 22f, 8f));
+            GameObject wallRight = CreateBox("ClimbWall_Right", root.transform, new Vector3(4.9f, 11f, 1.5f), new Vector3(0.8f, 22f, 8f));
+
+            if (hasClimbableTag)
             {
-                climbWall.tag = ClimbableTag;
+                wallFront.tag = ClimbableTag;
+                wallLeft.tag = ClimbableTag;
+                wallRight.tag = ClimbableTag;
             }
             else
             {
                 Debug.LogWarning(
-                    $"Tag '{ClimbableTag}' nie istnieje jeszcze w projekcie — ściana '{climbWall.name}' została utworzona z tagiem 'Untagged'. " +
-                    "Dodaj tag 'Climbable' w Unity i przypisz go do ściany.");
+                    $"Tag '{ClimbableTag}' nie istnieje jeszcze w projekcie — ściany szybu utworzono z tagiem 'Untagged'. " +
+                    "Dodaj tag 'Climbable' w Unity i przypisz go do obiektów ClimbWall_Front, ClimbWall_Left i ClimbWall_Right.");
             }
 
-            // 4. Obiekt gracza (Capsule na Y = 1.5) z CharacterController i SimplePlayerController
+            // 4. Naprzemienne półki skalne w szybie (5 półek na różnych wysokościach i odległościach)
+            CreateBox("Ledge_01", root.transform, new Vector3(0f, 16.5f, 0.8f), new Vector3(4f, 0.6f, 2.5f));
+            CreateBox("Ledge_02", root.transform, new Vector3(-2.5f, 13.0f, 2.8f), new Vector3(3.2f, 0.6f, 2.5f));
+            CreateBox("Ledge_03", root.transform, new Vector3(2.4f, 9.2f, 2.2f), new Vector3(3.2f, 0.6f, 2.8f));
+            CreateBox("Ledge_04", root.transform, new Vector3(-1.8f, 5.5f, 1.2f), new Vector3(3.5f, 0.6f, 2.5f));
+            CreateBox("Ledge_05", root.transform, new Vector3(1.5f, 2.5f, 3.0f), new Vector3(3.5f, 0.6f, 2.5f));
+
+            // 5. Gracz na szczycie platformy startowej (Y = 21.5)
             GameObject player = GameObject.CreatePrimitive(PrimitiveType.Capsule);
             player.name = PlayerName;
-            player.transform.position = new Vector3(0f, 1.5f, 0f);
+            player.transform.position = new Vector3(0f, 21.5f, -3f);
+            player.transform.rotation = Quaternion.identity;
             Undo.RegisterCreatedObjectUndo(player, "Create Player");
 
             CapsuleCollider defaultCollider = player.GetComponent<CapsuleCollider>();
@@ -87,9 +97,8 @@ namespace Pit.EditorTools
             controller.center = Vector3.zero;
 
             SimplePlayerController moveScript = player.AddComponent<SimplePlayerController>();
-            TryAssignDefaultInputActions(moveScript);
 
-            // 5. Podpięcie Main Camera jako dziecka gracza (0, 0.6, 0)
+            // 6. Podpięcie Main Camera jako dziecka gracza (0, 0.6, 0)
             if (mainCamera != null)
             {
                 Undo.SetTransformParent(mainCamera.transform, player.transform, "Parent Main Camera to Player");
@@ -101,10 +110,12 @@ namespace Pit.EditorTools
                 Debug.LogWarning("Nie znaleziono obiektu Main Camera w aktualnej scenie — pominięto podpięcie kamery.");
             }
 
+            TryAssignDefaultReferences(moveScript, mainCamera != null ? mainCamera.transform : null);
+
             EditorSceneManager.MarkSceneDirty(EditorSceneManager.GetActiveScene());
             Selection.activeGameObject = player;
 
-            Debug.Log("Obszar testowy (greybox) został wygenerowany.");
+            Debug.Log("Obszar testowy szybu (greybox) został wygenerowany.");
         }
 
         private static GameObject CreateBox(string name, Transform parent, Vector3 position, Vector3 scale)
@@ -118,39 +129,44 @@ namespace Pit.EditorTools
             return box;
         }
 
-        private static void TryAssignDefaultInputActions(SimplePlayerController controller)
+        private static void TryAssignDefaultReferences(SimplePlayerController controller, Transform cameraPivot)
         {
-            Object[] assets = AssetDatabase.LoadAllAssetsAtPath(InputActionsPath);
-            if (assets == null || assets.Length == 0)
-            {
-                return;
-            }
-
-            InputActionReference moveRef = FindActionReference(assets, "Player/Move");
-            InputActionReference jumpRef = FindActionReference(assets, "Player/Jump");
-
             SerializedObject serializedController = new SerializedObject(controller);
-            SerializedProperty moveProp = serializedController.FindProperty("moveAction");
-            SerializedProperty jumpProp = serializedController.FindProperty("jumpAction");
 
-            if (moveProp != null && moveRef != null)
+            if (cameraPivot != null)
             {
-                moveProp.objectReferenceValue = moveRef;
+                SerializedProperty pivotProp = serializedController.FindProperty("cameraPivot");
+                if (pivotProp != null)
+                {
+                    pivotProp.objectReferenceValue = cameraPivot;
+                }
             }
 
-            if (jumpProp != null && jumpRef != null)
+            Object[] assets = AssetDatabase.LoadAllAssetsAtPath(InputActionsPath);
+            if (assets != null && assets.Length > 0)
             {
-                jumpProp.objectReferenceValue = jumpRef;
+                AssignAction(serializedController, assets, "moveAction", "Player/Move");
+                AssignAction(serializedController, assets, "jumpAction", "Player/Jump");
+                AssignAction(serializedController, assets, "sprintAction", "Player/Sprint");
+                AssignAction(serializedController, assets, "climbInteractAction", "Player/Interact");
+                AssignAction(serializedController, assets, "climbGrabAction", "Player/Attack");
+                AssignAction(serializedController, assets, "lookAction", "Player/Look");
             }
 
             serializedController.ApplyModifiedPropertiesWithoutUndo();
         }
 
-        private static InputActionReference FindActionReference(Object[] assets, string actionPath)
+        private static void AssignAction(SerializedObject serializedController, Object[] assets, string propertyName, string actionPath)
         {
-            return assets
+            SerializedProperty prop = serializedController.FindProperty(propertyName);
+            InputActionReference actionRef = assets
                 .OfType<InputActionReference>()
                 .FirstOrDefault(r => r.action != null && r.name == actionPath);
+
+            if (prop != null && actionRef != null)
+            {
+                prop.objectReferenceValue = actionRef;
+            }
         }
     }
 }
