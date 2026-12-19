@@ -116,6 +116,12 @@ namespace Pit.EditorTools
 
             TryAssignDefaultReferences(moveScript, mainCamera != null ? mainCamera.transform : null);
 
+            // 7. Placeholderowe dłonie i ClimbFeedback na obiekcie Player
+            if (mainCamera != null)
+            {
+                AttachClimbFeedback(player, moveScript, mainCamera.transform);
+            }
+
             EditorSceneManager.MarkSceneDirty(EditorSceneManager.GetActiveScene());
             Selection.activeGameObject = player;
 
@@ -261,6 +267,46 @@ namespace Pit.EditorTools
             {
                 prop.objectReferenceValue = actionRef;
             }
+        }
+
+        private static void AttachClimbFeedback(GameObject player, SimplePlayerController controller, Transform cameraPivot)
+        {
+            Transform leftHand = CreateHandPlaceholder("LeftHand_Placeholder", cameraPivot, new Vector3(-0.35f, -0.58f, 0.32f));
+            Transform rightHand = CreateHandPlaceholder("RightHand_Placeholder", cameraPivot, new Vector3(0.35f, -0.58f, 0.32f));
+
+            ClimbFeedback feedback = player.AddComponent<ClimbFeedback>();
+            SerializedObject serializedFeedback = new SerializedObject(feedback);
+            serializedFeedback.FindProperty("playerController").objectReferenceValue = controller;
+            serializedFeedback.FindProperty("cameraPivot").objectReferenceValue = cameraPivot;
+            serializedFeedback.FindProperty("leftHand").objectReferenceValue = leftHand;
+            serializedFeedback.FindProperty("rightHand").objectReferenceValue = rightHand;
+            serializedFeedback.ApplyModifiedPropertiesWithoutUndo();
+        }
+
+        private static Transform CreateHandPlaceholder(string name, Transform parent, Vector3 localPosition)
+        {
+            GameObject hand = GameObject.CreatePrimitive(PrimitiveType.Sphere);
+            hand.name = name;
+            hand.transform.SetParent(parent, false);
+            hand.transform.localPosition = localPosition;
+            hand.transform.localScale = new Vector3(0.11f, 0.11f, 0.16f);
+
+            Collider col = hand.GetComponent<Collider>();
+            if (col != null)
+            {
+                Object.DestroyImmediate(col);
+            }
+
+            Renderer renderer = hand.GetComponent<Renderer>();
+            if (renderer != null && renderer.sharedMaterial != null)
+            {
+                Material grayMat = new Material(renderer.sharedMaterial);
+                grayMat.color = new Color(0.55f, 0.55f, 0.55f, 1f);
+                renderer.sharedMaterial = grayMat;
+            }
+
+            Undo.RegisterCreatedObjectUndo(hand, $"Create {name}");
+            return hand.transform;
         }
     }
 }

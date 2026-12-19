@@ -51,13 +51,13 @@ namespace Pit.Player
         [SerializeField] private float climbCheckDistance = 0.85f;
         [SerializeField] private Vector3 wallRayOffset = new Vector3(0f, 0.2f, 0f);
         [SerializeField] private LayerMask climbLayers = ~0;
-        [SerializeField] private float climbDownSpeed = 4.5f;   // S - szybkie, płynne schodzenie
-        [SerializeField] private float climbUpSpeed = 1.4f;     // W - wolne korekty w górę
-        [SerializeField] private float climbStrafeSpeed = 2.2f; // A/D - ruch na boki po ścianie
+        [SerializeField] private float climbDownSpeed = 6.5f;   // S - szybkie, płynne schodzenie
+        [SerializeField] private float climbUpSpeed = 2.0f;     // W - wolne korekty w górę
+        [SerializeField] private float climbStrafeSpeed = 3.2f; // A/D - ruch na boki po ścianie
         [SerializeField] private float wallStickSpeed = 1.2f;
 
         [Header("Stamina")]
-        [SerializeField] private float maxStamina = 100f;
+        [SerializeField] private float maxStamina = 150f;
         [SerializeField] private float staminaRegenRate = 18f;
         [SerializeField] private float regenerationDelay = 1.0f;
         [SerializeField] private float minStaminaToGrab = 5f;
@@ -80,6 +80,7 @@ namespace Pit.Player
         private float _regenDelayTimer;
         private bool _isClimbing;
         private bool _isSprinting;
+        private Vector2 _climbInput;
 
         private float _cameraBaseLocalY;
         private float _bobTimer;
@@ -90,6 +91,8 @@ namespace Pit.Player
         public float NormalizedStamina => maxStamina > 0f ? _currentStamina / maxStamina : 0f;
         public bool IsClimbing => _isClimbing;
         public bool IsSprinting => _isSprinting;
+        public Vector2 ClimbInput => _climbInput;
+        public event System.Action<float> OnWallCatch;
 
         private void Awake()
         {
@@ -192,6 +195,7 @@ namespace Pit.Player
                 if (_isClimbing)
                 {
                     _isClimbing = false;
+                    _climbInput = Vector2.zero;
                     _regenDelayTimer = regenerationDelay;
                 }
 
@@ -207,8 +211,10 @@ namespace Pit.Player
                 if (!_controller.isGrounded && _verticalVelocity < -wallCatchMinFallSpeed)
                 {
                     float fallSpeed = Mathf.Abs(_verticalVelocity);
-                    float catchCost = (fallSpeed / Mathf.Max(0.1f, wallCatchReferenceFallSpeed)) * wallCatchBaseCost;
+                    float fallRatio = fallSpeed / Mathf.Max(0.1f, wallCatchReferenceFallSpeed);
+                    float catchCost = fallRatio * wallCatchBaseCost;
                     ConsumeStamina(catchCost, ref usedStamina);
+                    OnWallCatch?.Invoke(Mathf.Clamp01(fallRatio));
                 }
 
                 _verticalVelocity = 0f;
@@ -216,9 +222,12 @@ namespace Pit.Player
                 if (_currentStamina <= 0f)
                 {
                     _isClimbing = false;
+                    _climbInput = Vector2.zero;
                     return false;
                 }
             }
+
+            _climbInput = moveInput;
 
             // Ruch na ścianie: S = szybkie schodzenie, W = powolna korekta w górę, A/D = boki
             float verticalClimbSpeed = 0f;
@@ -240,6 +249,7 @@ namespace Pit.Player
             if (_currentStamina <= 0f)
             {
                 _isClimbing = false;
+                _climbInput = Vector2.zero;
                 return false;
             }
 
