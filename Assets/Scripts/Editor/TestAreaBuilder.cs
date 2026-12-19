@@ -5,6 +5,7 @@ using UnityEditor.SceneManagement;
 using UnityEditorInternal;
 using UnityEngine;
 using UnityEngine.InputSystem;
+using UnityEngine.UI;
 
 namespace Pit.EditorTools
 {
@@ -15,8 +16,11 @@ namespace Pit.EditorTools
     public static class TestAreaBuilder
     {
         private const string MenuPath = "Tools/Pit/Build Test Area";
+        private const string StaminaUiMenuPath = "Tools/Pit/Build Stamina Bar UI";
         private const string RootName = "TestArea_Greybox";
         private const string PlayerName = "Player";
+        private const string StaminaBgName = "StaminaBar_BG";
+        private const string StaminaFillName = "StaminaBar_Fill";
         private const string ClimbableTag = "Climbable";
         private const string InputActionsPath = "Assets/InputSystem_Actions.inputactions";
 
@@ -116,6 +120,96 @@ namespace Pit.EditorTools
             Selection.activeGameObject = player;
 
             Debug.Log("Obszar testowy szybu (greybox) został wygenerowany.");
+        }
+
+        [MenuItem(StaminaUiMenuPath)]
+        public static void BuildStaminaBarUI()
+        {
+            // 1. Canvas (utwórz tylko jeśli nie istnieje w scenie)
+            Canvas canvas = Object.FindFirstObjectByType<Canvas>();
+            if (canvas == null)
+            {
+                GameObject canvasGo = new GameObject("Canvas");
+                Undo.RegisterCreatedObjectUndo(canvasGo, "Create Canvas");
+
+                canvas = canvasGo.AddComponent<Canvas>();
+                canvas.renderMode = RenderMode.ScreenSpaceOverlay;
+                canvasGo.AddComponent<CanvasScaler>();
+                canvasGo.AddComponent<GraphicRaycaster>();
+            }
+
+            // Usuń poprzedni pasek staminy pod tym Canvasem, jeśli istnieje
+            Transform existingBg = canvas.transform.Find(StaminaBgName);
+            if (existingBg != null)
+            {
+                Undo.DestroyObjectImmediate(existingBg.gameObject);
+            }
+
+            // 2. StaminaBar_BG (ciemnoszary, 260x18, wyśrodkowany u dołu ekranu) + CanvasGroup
+            GameObject bgGo = new GameObject(StaminaBgName, typeof(RectTransform), typeof(Image), typeof(CanvasGroup));
+            Undo.RegisterCreatedObjectUndo(bgGo, "Create StaminaBar_BG");
+            bgGo.transform.SetParent(canvas.transform, false);
+
+            RectTransform bgRect = bgGo.GetComponent<RectTransform>();
+            bgRect.anchorMin = new Vector2(0.5f, 0f);
+            bgRect.anchorMax = new Vector2(0.5f, 0f);
+            bgRect.pivot = new Vector2(0.5f, 0f);
+            bgRect.sizeDelta = new Vector2(260f, 18f);
+            bgRect.anchoredPosition = new Vector2(0f, 36f);
+
+            Image bgImage = bgGo.GetComponent<Image>();
+            bgImage.color = new Color(0.12f, 0.12f, 0.12f, 0.85f);
+
+            CanvasGroup canvasGroup = bgGo.GetComponent<CanvasGroup>();
+
+            // 3. StaminaBar_Fill (rozciągnięty na całe BG, Filled Horizontal Left)
+            GameObject fillGo = new GameObject(StaminaFillName, typeof(RectTransform), typeof(Image));
+            Undo.RegisterCreatedObjectUndo(fillGo, "Create StaminaBar_Fill");
+            fillGo.transform.SetParent(bgGo.transform, false);
+
+            RectTransform fillRect = fillGo.GetComponent<RectTransform>();
+            fillRect.anchorMin = Vector2.zero;
+            fillRect.anchorMax = Vector2.one;
+            fillRect.offsetMin = Vector2.zero;
+            fillRect.offsetMax = Vector2.zero;
+
+            Image fillImage = fillGo.GetComponent<Image>();
+            Sprite uiSprite = AssetDatabase.GetBuiltinExtraResource<Sprite>("UI/Skin/UISprite.psd");
+            if (uiSprite != null)
+            {
+                fillImage.sprite = uiSprite;
+            }
+            else
+            {
+                Debug.LogWarning("Nie udało się wczytać wbudowanego sprite'a 'UI/Skin/UISprite.psd'.");
+            }
+
+            fillImage.color = new Color(0.25f, 0.85f, 0.35f, 1f);
+            fillImage.type = Image.Type.Filled;
+            fillImage.fillMethod = Image.FillMethod.Horizontal;
+            fillImage.fillOrigin = (int)Image.OriginHorizontal.Left;
+            fillImage.fillAmount = 1f;
+
+            // 4. Podpięcie skryptu StaminaBarUI i automatycznych referencji
+            StaminaBarUI staminaBarUI = bgGo.AddComponent<StaminaBarUI>();
+            SimplePlayerController playerController = Object.FindFirstObjectByType<SimplePlayerController>();
+
+            SerializedObject serializedUI = new SerializedObject(staminaBarUI);
+            serializedUI.FindProperty("playerController").objectReferenceValue = playerController;
+            serializedUI.FindProperty("fillImage").objectReferenceValue = fillImage;
+            serializedUI.FindProperty("canvasGroup").objectReferenceValue = canvasGroup;
+            serializedUI.ApplyModifiedPropertiesWithoutUndo();
+
+            if (playerController == null)
+            {
+                Debug.LogWarning(
+                    "Nie znaleziono SimplePlayerController w scenie — uruchom najpierw Build Test Area lub przypisz gracza ręcznie w StaminaBarUI.");
+            }
+
+            EditorSceneManager.MarkSceneDirty(EditorSceneManager.GetActiveScene());
+            Selection.activeGameObject = bgGo;
+
+            Debug.Log("Pasek staminy (UI) został wygenerowany.");
         }
 
         private static GameObject CreateBox(string name, Transform parent, Vector3 position, Vector3 scale)
