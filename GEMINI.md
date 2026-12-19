@@ -25,3 +25,11 @@ Wszystkie własne skrypty umieszczamy w `Assets/Scripts/` z podziałem na domeny
 
 ## 4. Checklista po każdym zadaniu
 Po zakończeniu **każdego** zadania należy wypisać krótką, konkretną checklistę po polsku: **co użytkownik musi wyklikać w edytorze Unity** (np. dodanie komponentu, przeciągnięcie referencji w Inspectorze, ustawienie warstwy/taga, sprawdzenie konsoli, zapis sceny).
+
+## 5. Zasady współpracy dla 2 osób (Git i podział ról)
+1. **Synchronizacja Git:** Na początku większych zadań lub przed tworzeniem nowych plików przypomnij jednym zdaniem, żebym najpierw zrobił **Fetch origin / Pull origin** w GitHub Desktop.
+2. **Podział folderów:** Nie mieszaj naszych skryptów i nie edytuj plików z cudzego folderu bez wyraźnej prośby.
+   - **Moja część:** `Assets/Scripts/Player/` (ruch, kamera, interakcje).
+   - **Część znajomego:** `Assets/Scripts/World/` (teren, przeszkody, wrogowie, UI).
+   - Nowe skrypty twórz wyłącznie we właściwym folderze.
+3. **Ochrona scen (`.unity`):** Nie edytuj głównej sceny (`SampleScene` / `MainScene`) i nie proponuj w niej jednoczesnych zmian przez obie osoby, bo plików `.unity` nie da się łatwo połączyć w Gicie. Zamiast tego twórz rozwiązania jako **modularne Prefaby** lub do przetestowania w **osobnej scenie testowej**.
